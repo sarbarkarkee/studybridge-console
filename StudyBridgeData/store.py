@@ -49,6 +49,7 @@ class Store:
     def seed(self):
         with transaction.atomic(using=self.alias):
             if self.rows(User).exists():
+                self.refresh_demo_slots()
                 return
             for id, name, role in [
                 ("s1", "Alex", "Student"), ("s2", "Jamie", "Student"),
@@ -65,6 +66,19 @@ class Store:
                                        (3, 2, day), (4, 2, day + timedelta(days=1))]:
                 self.rows(Slot).create(id=id, listing=listing, start=start.isoformat(),
                     end=(start + timedelta(hours=1)).isoformat())
+
+    def refresh_demo_slots(self):
+        """Add fresh demo times without changing old bookings."""
+        now = datetime.now()
+        tomorrow = (now + timedelta(days=1)).replace(hour=15, minute=0, second=0, microsecond=0)
+        for listing_id, tutor_id in ((1, "t1"), (2, "t2")):
+            if not self.rows(Listing).filter(id=listing_id, tutor=tutor_id, active=True).exists():
+                continue
+            if self.rows(Slot).filter(listing=listing_id, start__gt=now.isoformat()).exists():
+                continue
+            for start in (tomorrow, tomorrow + timedelta(hours=2)):
+                self.rows(Slot).create(listing=listing_id, start=start.isoformat(),
+                                      end=(start + timedelta(hours=1)).isoformat())
 
     def close(self):
         self.db.close()

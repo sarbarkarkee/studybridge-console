@@ -86,6 +86,29 @@ def request_session(store, student):
     show_requests(Tutor(store, row["tutor"]).getRequests())
 
 
+def review_requests(store):
+    tutor_id = input("Tutor ID (t1 or t2): ").strip()
+    if tutor_id not in ("t1", "t2"):
+        raise BookingError("Choose t1 or t2.")
+    tutor = Tutor(store, tutor_id)
+    pending = [row for row in tutor.getRequests() if row["status"] == "Pending"]
+    show_requests(pending)
+    if not pending:
+        return
+    choice = input("Request number (Enter to go back): ").strip()
+    if not choice:
+        return
+    try:
+        request_id = int(choice)
+    except ValueError:
+        raise BookingError("Enter a request number from the list.")
+    action = input("Accept or decline? (a/d): ").strip().lower()
+    if action not in ("a", "d"):
+        raise BookingError("Enter a to accept or d to decline.")
+    status = tutor.decideRequest(request_id, action == "a")
+    print(f"Request {request_id} is {status}.")
+
+
 def run():
     store = Store()
     student = Student(store, "s1")
@@ -94,7 +117,7 @@ def run():
     print("Times use this computer's local time. Data is saved in data/studybridge.db.")
     try:
         while True:
-            print("\n1. Request a Private Tutoring Session\n2. View student dashboard\n3. View tutor requests\n0. Exit")
+            print("\n1. Request a Private Tutoring Session\n2. View student dashboard\n3. View tutor requests\n4. Review a pending request\n0. Exit")
             choice = input("Choose: ").strip()
             try:
                 if choice == "1":
@@ -106,10 +129,12 @@ def run():
                     if tutor not in ("t1", "t2"):
                         raise BookingError("Choose t1 or t2.")
                     show_requests(Tutor(store, tutor).getRequests())
+                elif choice == "4":
+                    review_requests(store)
                 elif choice == "0":
                     break
                 else:
-                    print("Choose 1, 2, 3, or 0.")
+                    print("Choose 1, 2, 3, 4, or 0.")
             except BookingError as error:
                 print("MESSAGE:", error)
     except (EOFError, KeyboardInterrupt):

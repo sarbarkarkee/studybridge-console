@@ -1,7 +1,9 @@
 """Small account classes used by the console."""
 from datetime import datetime
+from django.db import transaction
 from django.db.models import Q
 from StudyBridgeData.store import Listing, Request, Slot, User
+from BookingService.models import BookingError, TimeSlot
 
 
 class Student:
@@ -43,5 +45,23 @@ class Tutor:
     def publishListing(self, subject, price):
         raise NotImplementedError("Adding listings is not built yet. Use the sample listings.")
 
-    def decideRequest(self, id, accept):
-        raise NotImplementedError("Tutor acceptance and rejection are not built yet.")
+    def decideRequest(self, request_id, accept):
+        with transaction.atomic(using=self.store.alias):
+            requests = self.store.rows(Request)
+            request = requests.filter(id=request_id, tutor=self.id).first()
+            if request is None:
+                raise BookingError("That request does not belong to this tutor.")
+            if request.status != "Pending":
+                raise BookingError("Only pending requests can be changed.")
+
+            if accept and not TimeSlot(self.store, request.slot).checkAvailability(request.student):
+                raise BookingError("That time is unavailable. The request is still pending.")
+
+            request.status = "Confirmed" if accept else "Declined"
+            request.save(update_fields=["status"])
+            if accept:
+                requests.filter(
+                    Q(student=request.student) | Q(tutor=request.tutor),
+                    status="Pending", start__lt=request.end, end__gt=request.start,
+                ).update(status="Declined")
+            return request.status
